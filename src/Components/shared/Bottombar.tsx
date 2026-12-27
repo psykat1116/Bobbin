@@ -1,39 +1,45 @@
-"use client";
-import { sidebarLinks, sidebarLinkType } from "@/Constant/menu";
-import React from "react";
-import Link from "next/link";
-import Image from "next/image";
-import { usePathname } from "next/navigation";
+/**
+ * @file Bottombar.tsx
+ * @brief Navigation on phones.
+ */
 
+"use client";
+import Link from "next/link";
+
+import { cn } from "@/lib/utils";
+import NavIcon from "./NavIcon";
+import { useNavLinks } from "./useNavLinks";
+
+/**
+ * @brief A tab bar fixed to the bottom of the screen. The sidebar replaces it
+ *   on larger screens.
+ */
 const Bottombar = () => {
-  const pathname = usePathname();
+  const links = useNavLinks().filter((link) => !link.desktopOnly);
   return (
-    <section className="bottombar">
-      <div className="bottombar_container">
-        {sidebarLinks.map((link: sidebarLinkType) => {
-          const isActive =
-            (pathname.includes(link.route) && link.route.length > 1) ||
-            pathname === link.route;
-          return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden"
+    >
+      <ul className="flex">
+        {links.map(({ icon, label, href, isActive, unread }) => (
+          <li key={label} className="flex-1">
             <Link
-              href={link.route}
-              key={link.label}
-              className={`bottombar_link ${isActive && "bg-primary-500"}`}
+              href={href}
+              aria-label={unread ? `${label}, ${unread} unread` : label}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:-outline-offset-2",
+                isActive ? "text-foreground" : "text-muted"
+              )}
             >
-              <Image
-                src={link.imgURL}
-                alt={link.label}
-                width={24}
-                height={24}
-              />
-              <p className="text-subtle-medium text-light-1 max-sm:hidden">
-                {link.label.split(/\s+/)[0]}
-              </p>
+              <NavIcon icon={icon} isActive={isActive} unread={unread} />
+              {label}
             </Link>
-          );
-        })}
-      </div>
-    </section>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 };
 

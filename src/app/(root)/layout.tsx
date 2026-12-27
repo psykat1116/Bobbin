@@ -1,43 +1,48 @@
-import { ClerkProvider } from "@clerk/nextjs";
-import "../globals.css";
-import type { Metadata } from "next";
-import { Poppins } from "next/font/google";
+/**
+ * @file layout.tsx
+ * @brief Layout of every page except signing in and onboarding.
+ */
+
+import { Suspense } from "react";
+
 import Bottombar from "@/Components/shared/Bottombar";
 import LeftSidebar from "@/Components/shared/LeftSidebar";
 import RightSidebar from "@/Components/shared/RightSidebar";
 import Topbar from "@/Components/shared/Topbar";
+import { UnreadProvider } from "@/Components/shared/UnreadActivity";
 
-const poppins = Poppins({
-  subsets: ["latin"],
-  display: "swap",
-  weight: ["400", "500", "600", "700", "800", "900"],
-});
-
-export const metadata: Metadata = {
-  title: "Threads - Instagram's new text-based social media platform",
-  description: "Say More With Threads - A Next.js 13 Meta Threads Application",
-};
-
-export default function RootLayout({
+/**
+ * @brief Puts the page between the navigation and the suggestions.
+ *
+ * The suggestions stream in later, so they never delay the page.
+ */
+export default function MainLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <ClerkProvider>
-      <html lang="en">
-        <body className={poppins.className}>
-          <Topbar />
-          <main className="flex flex-row">
-            <LeftSidebar />
-            <section className="main-container">
-              <div className="w-full max-w-4xl">{children}</div>
-            </section>
-            <RightSidebar />
-          </main>
-          <Bottombar />
-        </body>
-      </html>
-    </ClerkProvider>
+    <UnreadProvider>
+      <a
+        href="#content"
+        className="sr-only z-50 rounded-full bg-primary px-4 py-2 font-semibold text-on-primary focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
+      <Topbar />
+      <div className="mx-auto flex max-w-7xl justify-between gap-8 sm:px-6">
+        <LeftSidebar />
+        <main
+          id="content"
+          className="mx-auto w-full max-w-2xl min-w-0 pt-6 pb-28 sm:pt-8 md:pb-16"
+        >
+          {children}
+        </main>
+        <Suspense fallback={<div className="w-72 shrink-0 max-lg:hidden" />}>
+          <RightSidebar />
+        </Suspense>
+      </div>
+      <Bottombar />
+    </UnreadProvider>
   );
 }

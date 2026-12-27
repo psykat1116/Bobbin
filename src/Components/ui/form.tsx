@@ -1,3 +1,10 @@
+/**
+ * @file form.tsx
+ * @brief Form building blocks from shadcn/ui, on top of React Hook Form.
+ *
+ * They connect each label, input and message for screen readers.
+ */
+
 import * as React from "react";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { Slot } from "@radix-ui/react-slot";
@@ -13,8 +20,13 @@ import {
 import { cn } from "@/lib/utils";
 import { Label } from "@/Components/ui/label";
 
+/**
+ * @brief Gives everything inside access to the form. Spread the result of
+ *   `useForm` into it.
+ */
 const Form = FormProvider;
 
+/** @brief The name of the surrounding field. */
 type FormFieldContextValue<
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>
@@ -22,10 +34,12 @@ type FormFieldContextValue<
   name: TName;
 };
 
+/** @brief Passes the field's name to the parts inside it. */
 const FormFieldContext = React.createContext<FormFieldContextValue>(
   {} as FormFieldContextValue
 );
 
+/** @brief Connects one field to the form by its name. */
 const FormField = <
   TFieldValues extends FieldValues = FieldValues,
   TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>
@@ -39,6 +53,11 @@ const FormField = <
   );
 };
 
+/**
+ * @brief Reads the state and element ids of the surrounding field.
+ *
+ * @returns The ids to connect elements with, and the field's error.
+ */
 const useFormField = () => {
   const fieldContext = React.useContext(FormFieldContext);
   const itemContext = React.useContext(FormItemContext);
@@ -62,14 +81,17 @@ const useFormField = () => {
   };
 };
 
+/** @brief The base for the ids of one item. */
 type FormItemContextValue = {
   id: string;
 };
 
+/** @brief Passes the item's id to the parts inside it. */
 const FormItemContext = React.createContext<FormItemContextValue>(
   {} as FormItemContextValue
 );
 
+/** @brief Wraps the label, input and message of one field. */
 const FormItem = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -84,8 +106,9 @@ const FormItem = React.forwardRef<
 });
 FormItem.displayName = "FormItem";
 
+/** @brief The label. Turns red when the field has an error. */
 const FormLabel = React.forwardRef<
-  React.ElementRef<typeof LabelPrimitive.Root>,
+  React.ComponentRef<typeof LabelPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof LabelPrimitive.Root>
 >(({ className, ...props }, ref) => {
   const { error, formItemId } = useFormField();
@@ -93,7 +116,7 @@ const FormLabel = React.forwardRef<
   return (
     <Label
       ref={ref}
-      className={cn(error && "text-red-500 dark:text-red-900", className)}
+      className={cn(error && "text-destructive", className)}
       htmlFor={formItemId}
       {...props}
     />
@@ -101,22 +124,21 @@ const FormLabel = React.forwardRef<
 });
 FormLabel.displayName = "FormLabel";
 
+/**
+ * @brief Wraps the input, and points screen readers to its description and
+ *   error.
+ */
 const FormControl = React.forwardRef<
-  React.ElementRef<typeof Slot>,
+  React.ComponentRef<typeof Slot>,
   React.ComponentPropsWithoutRef<typeof Slot>
 >(({ ...props }, ref) => {
-  const { error, formItemId, formDescriptionId, formMessageId } =
-    useFormField();
+  const { error, formItemId, formMessageId } = useFormField();
 
   return (
     <Slot
       ref={ref}
       id={formItemId}
-      aria-describedby={
-        !error
-          ? `${formDescriptionId}`
-          : `${formDescriptionId} ${formMessageId}`
-      }
+      aria-describedby={error ? formMessageId : undefined}
       aria-invalid={!!error}
       {...props}
     />
@@ -124,6 +146,7 @@ const FormControl = React.forwardRef<
 });
 FormControl.displayName = "FormControl";
 
+/** @brief Help text for a field. */
 const FormDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
@@ -134,13 +157,14 @@ const FormDescription = React.forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn("text-sm text-slate-500 dark:text-slate-400", className)}
+      className={cn("text-sm text-muted", className)}
       {...props}
     />
   );
 });
 FormDescription.displayName = "FormDescription";
 
+/** @brief The field's error, or its children when there is none. */
 const FormMessage = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
@@ -155,9 +179,10 @@ const FormMessage = React.forwardRef<
   return (
     <p
       ref={ref}
+      role="alert"
       id={formMessageId}
       className={cn(
-        "text-sm font-medium text-red-500 dark:text-red-900",
+        "text-sm font-medium text-destructive",
         className
       )}
       {...props}

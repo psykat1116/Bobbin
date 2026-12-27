@@ -1,88 +1,117 @@
-import React from "react";
-import Image from "next/image";
-import { currentUser } from "@clerk/nextjs";
-import ProfileHeader from "@/Components/shared/ProfileHeader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui/tabs";
-import { communityTabs } from "@/Constant/menu";
-import ThreadsTab from "@/Components/shared/ThreadsTab";
-import { fetchCommunityDetails } from "@/lib/actions/community.action";
+/**
+ * @file page.tsx
+ * @brief /communities/[id]: one community. The id is Clerk's.
+ */
+
+import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
+import { UserPlus, Users } from "lucide-react";
+
+import JoinButton from "@/Components/cards/JoinButton";
+import JoinRequest from "@/Components/cards/JoinRequest";
 import UserCard from "@/Components/cards/UserCard";
+import AccountTabs from "@/Components/shared/AccountTabs";
+import EmptyState from "@/Components/shared/EmptyState";
+import Panel from "@/Components/shared/Panel";
+import ProfileHeader from "@/Components/shared/ProfileHeader";
+import ThreadsTab from "@/Components/shared/ThreadsTab";
+import { communityTabs } from "@/Constant/menu";
+import { fetchCommunityDetails, isCommunityAdmin } from "@/lib/data/community";
+import { getViewer, syncActiveCommunity } from "@/lib/session";
 
-const page = async ({ params }: { params: { id: string } }) => {
-  const user = await currentUser();
-  if (!user) {
-    return null;
-  }
-  const communityDetails = await fetchCommunityDetails(params.id);
+/**
+ * @brief Shows a community with its threads and members.
+ *
+ * People who aren't members can ask to join. Its admins also see the open
+ * requests.
+ */
+const CommunityPage = async ({ params }: PageProps<"/communities/[id]">) => {
+  const { orgId } = await auth.protect();
+  const { id } = await params;
+  if (id === orgId) await syncActiveCommunity();
+  const community = await fetchCommunityDetails(id);
+  if (!community) notFound();
+  const viewer = await getViewer();
+  const isMember = community.members.some(
+    (member: any) => String(member._id) === viewer?.id
+  );
+  const isAdmin = isMember && (await isCommunityAdmin(id));
+  // Without people whose profile is gone
+  const requests = community.requests.filter(({ user }: any) => user);
+
   return (
-    <section>
+    <>
       <ProfileHeader
-        accountID={communityDetails.id}
-        authUserId={user.id}
-        name={communityDetails.name}
-        username={communityDetails.username}
-        image={communityDetails.image}
-        bio={communityDetails.bio}
-        type="Community"
+        name={community.name}
+        username={community.username}
+        image={community.image}
+        bio={community.bio}
+      >
+        {viewer && !isMember && (
+          <JoinButton
+            communityId={community.id}
+            requested={requests.some(
+              ({ user }: any) => String(user._id) === viewer.id
+            )}
+          />
+        )}
+      </ProfileHeader>
+      <AccountTabs
+        tabs={
+          isAdmin
+            ? communityTabs
+            : communityTabs.filter(({ value }) => value !== "requests")
+        }
+        counts={{
+          threads: community.threads.length,
+          members: community.members.length,
+          requests: requests.length,
+        }}
+        panels={{
+          threads: (
+            <ThreadsTab
+              accountId={String(community._id)}
+              accountType="Community"
+            />
+          ),
+          members:
+            community.members.length === 0 ? (
+              <EmptyState icon={Users} title="No members yet" />
+            ) : (
+              <Panel>
+                {community.members.map((member: any) => (
+                  <UserCard key={member.id} user={member} viewer={viewer} />
+                ))}
+              </Panel>
+            ),
+          requests:
+            requests.length === 0 ? (
+              <EmptyState
+                icon={UserPlus}
+                title="No open requests"
+                description="People who ask to join show up here."
+              />
+            ) : (
+              <Panel>
+                {requests.map(({ user }: any) => (
+                  <JoinRequest
+                    key={user.id}
+                    communityId={community.id}
+                    person={{
+                      _id: String(user._id),
+                      id: user.id,
+                      name: user.name,
+                      username: user.username,
+                      image: user.image,
+                    }}
+                  />
+                ))}
+              </Panel>
+            ),
+        }}
       />
-
-      <div className="mt-9">
-        <Tabs defaultValue="threads" className="w-full">
-          <TabsList className="tab">
-            {communityTabs.map((tab) => {
-              return (
-                <TabsTrigger key={tab.label} value={tab.value} className="tab">
-                  <Image
-                    src={tab.icon}
-                    alt={tab.label}
-                    width={24}
-                    height={24}
-                    className="object-contain"
-                  />
-                  <p className="max-sm:hidden">{tab.label}</p>
-                  {tab.label === "Threads" && (
-                    <p className="ml-1 rounded-sm bg-light-4 px-2 py-1 !text-tiny-medium text-light-2">
-                      {communityDetails?.threads?.length}
-                    </p>
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-          <TabsContent value="threads" className="w-full text-ligh-1">
-            <ThreadsTab
-              currentUserId={user.id}
-              accountId={communityDetails._id}
-              accountType="Community"
-            />
-          </TabsContent>
-          <TabsContent value="members" className="w-full text-ligh-1">
-            <section className="mt-9 flex flex-col gap-10">
-              {communityDetails?.members?.map((member: any) => {
-                return (
-                  <UserCard
-                    key={member.id}
-                    id={member.id}
-                    name={member.name}
-                    username={member.username}
-                    imgUrl={member.image}
-                    personType="User"
-                  />
-                );
-              })}
-            </section>
-          </TabsContent>
-          <TabsContent value="requests" className="w-full text-ligh-1">
-            <ThreadsTab
-              currentUserId={user.id}
-              accountId={communityDetails._id}
-              accountType="Community"
-            />
-          </TabsContent>
-        </Tabs>
-      </div>
-    </section>
+    </>
   );
 };
 
-export default page;
+export default CommunityPage;

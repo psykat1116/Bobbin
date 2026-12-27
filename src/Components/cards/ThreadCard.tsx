@@ -1,133 +1,191 @@
-import React from "react";
-import Link from "next/link";
-import Image from "next/image";
-import { formatDateString } from "@/lib/utils";
+/**
+ * @file ThreadCard.tsx
+ * @brief A thread, as shown in every list and on its own page.
+ */
 
-export interface ThreadCardProps {
-  id: string;
-  currentUserId: string;
-  parentId: string | null;
-  content: string;
-  author: {
-    name: string;
-    image: string;
-    id: string;
-  };
-  community: {
-    id: string;
-    name: string;
-    image: string;
-  } | null;
-  createdAt: string;
-  comments: {
-    author: {
-      image: string;
-    };
-  }[];
-  isComment?: boolean;
+import Link from "next/link";
+import { MessageCircle, Repeat2 } from "lucide-react";
+
+import Avatar from "@/Components/shared/Avatar";
+import type { Photo } from "@/lib/photos";
+import { cn, formatRelativeTime, isEditable } from "@/lib/utils";
+import LikeButton from "./LikeButton";
+import QuotedThread, { type QuotedThreadView } from "./QuotedThread";
+import RepostButton from "./RepostButton";
+import ShareButton from "./ShareButton";
+import ThreadMenu from "./ThreadMenu";
+import ThreadPhotos from "./ThreadPhotos";
+import ThreadText, { type Mention } from "./ThreadText";
+
+/**
+ * @brief The parts of a populated Thread document the card shows.
+ *
+ * Queries load them with `cardFields` from lib/data/thread.ts.
+ */
+export interface ThreadView {
+  _id: unknown;
+  text: string;
+  images: Photo[];
+  author: { _id: unknown; id: string; name: string; image: string };
+  community?: { id: string; name: string } | null;
+  createdAt: string | Date;
+  editedAt?: string | Date;
+  children: unknown[];
+  likes: { user: unknown }[];
+  reposts: { user: unknown }[];
+  saves: { user: unknown }[];
+  mentions: Mention[];
+  topics: string[];
+  /** Undefined when nothing is quoted, null when the quote was deleted. */
+  quoteOf?: QuotedThreadView | null;
 }
 
+/** @brief The thread and who is looking at it. */
+interface ThreadCardProps {
+  thread: ThreadView;
+  /** Mongo _id of the person looking, or null when signed out. */
+  viewerId: string | null;
+  /** The thread a page is about, set larger than the threads in a list. */
+  featured?: boolean;
+  /** Why the thread is in the Following feed, if not for its author. */
+  repostedBy?: { id: string; name: string };
+}
+
+/** @brief Look shared by the buttons below a thread. */
+const actionClass =
+  "inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-muted transition-colors duration-200 hover:bg-elevated hover:text-foreground";
+
+/**
+ * @brief Shows a thread with its author, photos, quote and buttons.
+ *
+ * Signed-in people get a menu to save it. The author can also edit or delete it
+ * there.
+ */
 const ThreadCard = ({
-  id,
-  currentUserId,
-  parentId,
-  content,
-  author,
-  community,
-  createdAt,
-  comments,
-  isComment,
+  thread,
+  viewerId,
+  featured,
+  repostedBy,
 }: ThreadCardProps) => {
+  const id = String(thread._id);
+  const { author, community, likes, reposts, children: replies } = thread;
+  // Plain objects: Mongoose subdocuments can't be passed to the client
+  const images = thread.images.map(({ url, width, height }) => ({
+    url,
+    width,
+    height,
+  }));
+  const created = new Date(thread.createdAt);
   return (
-    <article
-      className={`flex w-full flex-col rounded-xl ${
-        isComment ? "px-0 xs:px-7" : "bg-dark-2 p-7"
-      }`}
-    >
-      <div className="flex items-start justify-between">
-        <div className="flex w-full flex-1 flex-row gap-4">
-          <div className="flex flex-col items-center">
-            <Link href={`/profile/${author.id}`} className="relative h-11 w-11">
-              <Image
-                src={author.image}
-                fill
-                alt="profile_img"
-                className="cursor-pointer rounded-full"
-              />
-            </Link>
-            <div className="thread-card_bar" />
-          </div>
-          <div className="flex w-full flex-col">
-            <Link href={`/profile/${author.id}`} className="w-fit">
-              <h4 className="cursor-pointer text-base-semibold text-light-1">
-                {author.name}
-              </h4>
-            </Link>
-            <p className="mt-2 text-small-regular text-light-2">{content}</p>
-            <div className={`${isComment && "mb-10"} mt-5 flex flex-col gap-3`}>
-              <div className="flex gap-3.5">
-                <Image
-                  src="/assets/heart-gray.svg"
-                  alt="heart"
-                  width={24}
-                  height={24}
-                  className="cursor-pointer object-contain"
-                />
-                <Link href={`/thread/${id}`}>
-                  <Image
-                    src="/assets/reply.svg"
-                    alt="reply"
-                    width={24}
-                    height={24}
-                    className="cursor-pointer object-contain"
-                  />
-                </Link>
-                <Image
-                  src="/assets/repost.svg"
-                  alt="repost"
-                  width={24}
-                  height={24}
-                  className="cursor-pointer object-contain"
-                />
-                <Image
-                  src="/assets/share.svg"
-                  alt="share"
-                  width={24}
-                  height={24}
-                  className="cursor-pointer object-contain"
-                />
-              </div>
-              {isComment && comments.length > 0 && (
-                <Link href={`/thread/${id}`}>
-                  <p className="mt-1 text-subtle-medium text-gray-1">
-                    {comments.length}
-                  </p>
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-      {/** delete thread and show comment logos */}
-      {!isComment && community && (
+    <article className="flex flex-wrap gap-x-3 px-4 pt-4 pb-2 sm:px-5">
+      {repostedBy && (
         <Link
-          href={`/communities/${community.id}`}
-          className="mt-5 flex items-center"
+          href={`/profile/${repostedBy.id}`}
+          className="mb-2 flex w-full items-center gap-2 pl-6 text-sm font-medium text-muted hover:underline"
         >
-          <p className="text-subtle-medium text-gray-1">
-            {formatDateString(createdAt)}
-            {" - "}
-            {community.name} Community
-          </p>
-          <Image
-            src={community.image}
-            alt={community.name}
-            className="ml-1 rounded-full object-cover"
-            height={14}
-            width={14}
-          />
+          <Repeat2 aria-hidden className="size-4 shrink-0" />
+          <span className="truncate">{repostedBy.name} reposted</span>
         </Link>
       )}
+      <Link
+        href={`/profile/${author.id}`}
+        aria-label={`${author.name}'s profile`}
+        className="h-fit rounded-full"
+      >
+        <Avatar src={author.image} name={author.name} />
+      </Link>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 truncate text-sm">
+            <Link
+              href={`/profile/${author.id}`}
+              className="text-base font-semibold hover:underline"
+            >
+              {author.name}
+            </Link>
+            {community && (
+              <span className="text-muted">
+                {" in "}
+                <Link
+                  href={`/communities/${community.id}`}
+                  className="font-medium text-primary hover:underline"
+                >
+                  {community.name}
+                </Link>
+              </span>
+            )}
+          </p>
+          <div className="flex shrink-0 items-center gap-1 text-sm text-muted">
+            {thread.editedAt && <span>Edited ·</span>}
+            <time dateTime={created.toISOString()} title={created.toUTCString()}>
+              {formatRelativeTime(created)}
+            </time>
+            {viewerId && (
+              <ThreadMenu
+                threadId={id}
+                saved={thread.saves.some(({ user }) => String(user) === viewerId)}
+                own={
+                  viewerId === String(author._id)
+                    ? {
+                        content: thread.text,
+                        hasPhotos: images.length > 0,
+                        canEdit: isEditable(created),
+                        hasReplies: replies.length > 0,
+                        leaveOnDelete: featured,
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        </div>
+
+        {thread.text && (
+          <p
+            className={cn(
+              "mt-1 whitespace-pre-line wrap-anywhere",
+              featured ? "text-lg leading-relaxed" : "leading-normal"
+            )}
+          >
+            <ThreadText text={thread.text} mentions={thread.mentions} topics={thread.topics} />
+          </p>
+        )}
+        {images.length > 0 && (
+          <ThreadPhotos photos={images} authorName={author.name} />
+        )}
+        {thread.quoteOf !== undefined && (
+          <QuotedThread thread={thread.quoteOf} />
+        )}
+
+        <div className="mt-1 -ml-2.5 flex items-center">
+          <LikeButton
+            threadId={id}
+            liked={likes.some((like) => String(like.user) === viewerId)}
+            count={likes.length}
+            canLike={viewerId !== null}
+            className={actionClass}
+          />
+          <Link
+            href={`/thread/${id}`}
+            aria-label={`Reply, ${replies.length} so far`}
+            className={actionClass}
+          >
+            <MessageCircle aria-hidden className="size-5" />
+            {replies.length > 0 && (
+              <span className="text-sm tabular-nums">{replies.length}</span>
+            )}
+          </Link>
+          <RepostButton
+            threadId={id}
+            reposted={reposts.some((repost) => String(repost.user) === viewerId)}
+            count={reposts.length}
+            canRepost={viewerId !== null}
+            className={actionClass}
+          />
+          <ShareButton path={`/thread/${id}`} className={actionClass} />
+        </div>
+      </div>
     </article>
   );
 };

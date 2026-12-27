@@ -1,46 +1,48 @@
-import React from "react";
-import AccountProfile from "@/Components/forms/AccountProfile";
-import { currentUser } from "@clerk/nextjs";
-import { fetchUser } from "@/lib/actions/user.actions";
+/**
+ * @file page.tsx
+ * @brief /onboarding: creates the profile of a new account.
+ */
+
+import type { Metadata } from "next";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 
-export interface userDataProps {
-  id: string;
-  objectId: string;
-  username: string;
-  name: string;
-  bio: string;
-  image: string;
-}
+import AccountProfile from "@/Components/forms/AccountProfile";
+import { fetchUser } from "@/lib/data/user";
 
-const page = async () => {
+/** @brief Page title. */
+export const metadata: Metadata = { title: "Set up your profile" };
+
+/**
+ * @brief Shows the profile form, filled in with what Clerk knows.
+ *
+ * People who already have a profile go home.
+ */
+const OnboardingPage = async () => {
+  await auth.protect();
   const user = await currentUser();
-  if (!user) {
-    return null;
-  }
+  if (!user) redirect("/sign-in");
   const userInfo = await fetchUser(user.id);
-  if (userInfo?.onboarded) {
-    redirect("/");
-  }
-  const userData: userDataProps = {
-    id: user?.id,
-    objectId: userInfo?._id,
-    username: userInfo ? userInfo?.username : user?.username,
-    name: userInfo ? userInfo?.name : user?.firstName || "",
-    bio: userInfo ? userInfo?.bio : "",
-    image: userInfo ? userInfo?.image : user?.imageUrl,
-  };
+  if (userInfo?.onboarded) redirect("/");
+
   return (
-    <main className="mx-auto flex max-w-3xl flex-col justify-start px-10 py-20">
-      <h1 className="head-text">Onboarding</h1>
-      <p className="mt-3 text-base-regular text-light-2">
-        Complete Your Profile Now to use Threads
-      </p>
-      <section className="mt-9 bg-dark-2 p-10">
-        <AccountProfile user={userData} btnTitle="continue" />
-      </section>
-    </main>
+    <section>
+      <h1 className="text-3xl font-bold tracking-tight">Set up your profile</h1>
+      <p className="mt-1 text-muted">This is how others will see you. You can change it later.</p>
+      <div className="mt-8">
+        <AccountProfile
+          user={{
+            username: userInfo?.username ?? user.username ?? "",
+            name: userInfo?.name ?? user.firstName ?? "",
+            bio: userInfo?.bio ?? "",
+            image: userInfo?.image ?? user.imageUrl,
+          }}
+          btnTitle="Continue"
+          returnTo="/"
+        />
+      </div>
+    </section>
   );
 };
 
-export default page;
+export default OnboardingPage;

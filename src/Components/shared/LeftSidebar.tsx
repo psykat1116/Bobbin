@@ -1,66 +1,68 @@
+/**
+ * @file LeftSidebar.tsx
+ * @brief Navigation on tablets and desktops.
+ */
+
 "use client";
-import React from "react";
-import { sidebarLinks, sidebarLinkType } from "@/Constant/menu";
 import Link from "next/link";
-import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
-import { SignOutButton, SignedIn, useAuth } from "@clerk/nextjs";
+import { LogOut } from "lucide-react";
+import { Show, SignOutButton } from "@clerk/nextjs";
 
+import { cn } from "@/lib/utils";
+import NavIcon from "./NavIcon";
+import { useNavLinks } from "./useNavLinks";
+
+/** @brief Look shared by the links and the log out button. */
+const itemClass =
+  "flex h-12 items-center gap-4 rounded-xl px-3 font-medium transition-colors duration-200 max-xl:w-12";
+
+/**
+ * @brief The main navigation. Shows only icons until the screen is wide enough
+ *   for labels.
+ */
 const LeftSidebar = () => {
-  const router = useRouter();
-  const pathname = usePathname();
-  const { userId } = useAuth();
+  const links = useNavLinks();
   return (
-    <section className="custom-scrollbar leftsidebar">
-      <div className="flex w-full flex-1 flex-col gap-6 px-4">
-        {sidebarLinks.map((link: sidebarLinkType) => {
-          const isActive =
-            (pathname.includes(link.route) && link.route.length > 1) ||
-            pathname === link.route;
-
-          if (link.route === "/profile") {
-            link.route = `${link.route}/${userId}`;
-          }
-
-          return (
-            <Link
-              href={link.route}
-              key={link.label}
-              className={`leftsidebar_link ${
-                isActive ? "bg-primary-500" : "bg-zinc-900"
-              } items-center`}
-            >
-              <p className="text-light-1 max-lg:hidden">{link.label}</p>
-              <Image
-                src={link.imgURL}
-                alt={link.label}
-                width={24}
-                height={24}
-              />
-            </Link>
-          );
-        })}
-      </div>
-      <div className="mt-10 bg-zinc-900 mx-4 rounded-md">
-        <SignedIn>
-          <SignOutButton
-            signOutCallback={() => {
-              return router.push("/sign-in");
-            }}
+    <aside className="sticky top-16 flex h-[calc(100dvh-4rem)] shrink-0 flex-col justify-between overflow-y-auto py-8 max-md:hidden xl:w-56">
+      <nav aria-label="Main" className="flex flex-col gap-1 p-1">
+        {links.map(({ icon, label, href, isActive, unread }) => (
+          <Link
+            key={label}
+            href={href}
+            aria-label={unread ? `${label}, ${unread} unread` : label}
+            title={label}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              itemClass,
+              isActive
+                ? "bg-elevated text-foreground"
+                : "text-muted hover:bg-surface hover:text-foreground"
+            )}
           >
-            <div className="flex cursor-pointer gap-4 p-4 justify-between items-center">
-              <p className="max-lg:hidden text-rose-600">Logout</p>
-              <Image
-                src="/assets/logout.svg"
-                alt="logout"
-                width={24}
-                height={24}
-              />
-            </div>
+            <NavIcon icon={icon} isActive={isActive} unread={unread} />
+            <span className="max-xl:hidden">{label}</span>
+          </Link>
+        ))}
+      </nav>
+      <Show when="signed-in">
+        <div className="p-1">
+          <SignOutButton redirectUrl="/sign-in">
+            <button
+              type="button"
+              aria-label="Log out"
+              title="Log out"
+              className={cn(
+                itemClass,
+                "w-full text-muted hover:bg-surface hover:text-destructive"
+              )}
+            >
+              <LogOut aria-hidden className="size-6 shrink-0" />
+              <span className="max-xl:hidden">Log out</span>
+            </button>
           </SignOutButton>
-        </SignedIn>
-      </div>
-    </section>
+        </div>
+      </Show>
+    </aside>
   );
 };
 

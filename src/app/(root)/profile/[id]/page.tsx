@@ -1,75 +1,103 @@
-import React from "react";
-import Image from "next/image";
-import { currentUser } from "@clerk/nextjs";
-import { redirect } from "next/navigation";
-import { fetchUser } from "@/lib/actions/user.actions";
+/**
+ * @file page.tsx
+ * @brief /profile/[id]: one person. The id is Clerk's.
+ */
+
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
+import { AtSign, type LucideIcon, MessageCircle, Repeat2 } from "lucide-react";
+
+import FollowButton from "@/Components/cards/FollowButton";
+import AccountTabs from "@/Components/shared/AccountTabs";
+import EmptyState from "@/Components/shared/EmptyState";
 import ProfileHeader from "@/Components/shared/ProfileHeader";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui/tabs";
-import { profileTabs } from "@/Constant/menu";
+import ThreadList from "@/Components/shared/ThreadList";
 import ThreadsTab from "@/Components/shared/ThreadsTab";
+import { Button } from "@/Components/ui/button";
+import { profileTabs } from "@/Constant/menu";
+import { fetchMentions, fetchReactedTo } from "@/lib/data/thread";
+import { countFollowers, fetchUser, fetchUserReplies } from "@/lib/data/user";
+import { getViewer } from "@/lib/session";
 
-const page = async ({ params }: { params: { id: string } }) => {
-  const user = await currentUser();
-  if (!user) {
-    return null;
+/** @brief Shows a profile with its threads, replies, reposts and mentions. */
+const ProfilePage = async ({ params }: PageProps<"/profile/[id]">) => {
+  const { userId } = await auth.protect();
+  const { id } = await params;
+  const profile = await fetchUser(id);
+  if (!profile?.onboarded) {
+    if (userId === id) redirect("/onboarding");
+    notFound();
   }
-  const userInfo = await fetchUser(params.id);
-  if (!userInfo?.onboarded) {
-    redirect("/onboarding");
-  }
-  return (
-    <section>
-      <ProfileHeader
-        accountID={userInfo.id}
-        authUserId={user.id}
-        name={userInfo.name}
-        username={userInfo.username}
-        image={userInfo.image}
-        bio={userInfo.bio}
+  const profileId = String(profile._id);
+  const [viewer, followers, replies, reposts, mentions] = await Promise.all([
+    getViewer(),
+    countFollowers(profileId),
+    fetchUserReplies(profileId),
+    fetchReactedTo("reposts", profileId),
+    fetchMentions(profileId),
+  ]);
+  /** @brief Lists threads, or says that there are none. */
+  const list = (threads: any[], icon: LucideIcon, emptyTitle: string) =>
+    threads.length === 0 ? (
+      <EmptyState icon={icon} title={emptyTitle} />
+    ) : (
+      <ThreadList
+        items={threads.map((thread) => ({ thread }))}
+        viewerId={viewer?.id ?? null}
       />
+    );
 
-      <div className="mt-9">
-        <Tabs defaultValue="threads" className="w-full">
-          <TabsList className="tab">
-            {profileTabs.map((tab) => {
-              return (
-                <TabsTrigger key={tab.label} value={tab.value} className="tab">
-                  <Image
-                    src={tab.icon}
-                    alt={tab.label}
-                    width={24}
-                    height={24}
-                    className="object-contain"
-                  />
-                  <p className="max-sm:hidden">{tab.label}</p>
-                  {tab.label === "Threads" && (
-                    <p className="ml-1 rounded-sm bg-light-4 px-2 py-1 !text-tiny-medium text-light-2">
-                      {userInfo?.threads?.length}
-                    </p>
-                  )}
-                </TabsTrigger>
-              );
-            })}
-          </TabsList>
-          {profileTabs.map((tab) => {
-            return (
-              <TabsContent
-                key={`content-${tab.label}`}
-                value={tab.value}
-                className="w-full text-ligh-1"
-              >
-                <ThreadsTab
-                  currentUserId={user.id}
-                  accountId={userInfo.id}
-                  accountType="User"
-                />
-              </TabsContent>
-            );
-          })}
-        </Tabs>
-      </div>
-    </section>
+  return (
+    <>
+      <ProfileHeader
+        name={profile.name}
+        username={profile.username}
+        image={profile.image}
+        bio={profile.bio}
+      >
+        <p className="mb-5 text-sm text-muted">
+          <span className="font-semibold text-foreground">{followers}</span>{" "}
+          {followers === 1 ? "follower" : "followers"}
+          <span aria-hidden> · </span>
+          <span className="font-semibold text-foreground">
+            {profile.following.length}
+          </span>{" "}
+          following
+        </p>
+        {viewer && viewer.id !== profileId && (
+          <FollowButton
+            userId={profileId}
+            name={profile.name}
+            isFollowing={viewer.followingIds.has(profileId)}
+            size="default"
+            className="w-full"
+          />
+        )}
+        {userId === id && (
+          <div className="flex gap-2">
+            <Button asChild variant="outline" className="flex-1">
+              <Link href="/profile/edit">Edit profile</Link>
+            </Button>
+            {/* The only way to it on phones */}
+            <Button asChild variant="outline" className="flex-1">
+              <Link href="/saved">Saved</Link>
+            </Button>
+          </div>
+        )}
+      </ProfileHeader>
+      <AccountTabs
+        tabs={profileTabs}
+        counts={{ threads: profile.threads.length, replies: replies.length }}
+        panels={{
+          threads: <ThreadsTab accountId={profile.id} accountType="User" />,
+          replies: list(replies, MessageCircle, "No replies yet"),
+          reposts: list(reposts, Repeat2, "No reposts yet"),
+          tagged: list(mentions, AtSign, "No mentions yet"),
+        }}
+      />
+    </>
   );
 };
 
-export default page;
+export default ProfilePage;

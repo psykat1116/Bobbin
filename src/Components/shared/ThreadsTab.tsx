@@ -1,55 +1,44 @@
-import React from "react";
-import { redirect } from "next/navigation";
-import { fetchUserPosts } from "@/lib/actions/user.actions";
-import { fetchCommunityPosts } from "@/lib/actions/community.action";
-import ThreadCard from "../cards/ThreadCard";
+/**
+ * @file ThreadsTab.tsx
+ * @brief The Threads tab on profile and community pages.
+ */
 
+import { MessageCircle } from "lucide-react";
+import { notFound } from "next/navigation";
+
+import { fetchCommunityPosts } from "@/lib/data/community";
+import { fetchUserPosts } from "@/lib/data/user";
+import { getViewerId } from "@/lib/session";
+import ThreadCard from "../cards/ThreadCard";
+import EmptyState from "./EmptyState";
+import Panel from "./Panel";
+
+/** @brief Whose threads to show. */
 export interface ThreadsTabProps {
-  currentUserId: string;
+  /** Clerk id for a user, Mongo _id for a community */
   accountId: string;
-  accountType: string;
+  accountType: "User" | "Community";
 }
 
-const ThreadsTab = async ({
-  currentUserId,
-  accountId,
-  accountType,
-}: ThreadsTabProps) => {
-  let result: any;
-  if (accountType === "Community") {
-    result = await fetchCommunityPosts(accountId);
-  } else {
-    result = await fetchUserPosts(accountId);
+/** @brief Loads and lists the threads of a person or community. */
+const ThreadsTab = async ({ accountId, accountType }: ThreadsTabProps) => {
+  const viewerId = await getViewerId();
+  const result: any =
+    accountType === "Community"
+      ? await fetchCommunityPosts(accountId)
+      : await fetchUserPosts(accountId);
+  if (!result) notFound();
+
+  if (result.threads.length === 0) {
+    return <EmptyState icon={MessageCircle} title="No threads yet" />;
   }
-  if (!result) {
-    redirect("/");
-  }
+
   return (
-    <section className="mt-9 flex flex-col gap-10">
-      {result.threads.map((thread: any) => {
-        return (
-          <ThreadCard
-            key={thread._id}
-            id={thread._id}
-            currentUserId={currentUserId}
-            parentId={thread.parentId}
-            content={thread.text}
-            author={
-              accountType === "User"
-                ? { name: result.name, image: result.image, id: result.id }
-                : {
-                    name: thread.author.name,
-                    image: thread.author.image,
-                    id: thread.author.id,
-                  }
-            } // todo
-            community={thread.community} // todo
-            createdAt={thread.createdAt}
-            comments={thread.children}
-          />
-        );
-      })}
-    </section>
+    <Panel>
+      {result.threads.map((thread: any) => (
+        <ThreadCard key={String(thread._id)} thread={thread} viewerId={viewerId} />
+      ))}
+    </Panel>
   );
 };
 
